@@ -1,0 +1,72 @@
+@page "/"
+@page "/finance"
+@rendermode InteractiveServer
+@inject FinanceService FinanceData
+
+<PageTitle>Органайзер финансов</PageTitle>
+
+<div class="finance-page">
+    <div class="finance-header">
+        <div>
+            <p class="eyebrow">ЛИЧНЫЕ ФИНАНСЫ</p>
+            <h1>Мой финансовый органайзер</h1>
+            <p class="subtitle">Следите за доходами и расходами в одном месте</p>
+        </div>
+        <button class="add-button" @onclick="ShowForm">+ Добавить операцию</button>
+    </div>
+
+    <div class="summary-grid">
+        <div class="summary-card balance"><span>Текущий баланс</span><strong>@Balance.ToString("N0") руб.</strong><small>Доходы минус расходы</small></div>
+        <div class="summary-card income"><span>Доходы</span><strong>+@Income.ToString("N0") руб.</strong><small>Всего получено</small></div>
+        <div class="summary-card expense"><span>Расходы</span><strong>-@Expenses.ToString("N0") руб.</strong><small>Всего потрачено</small></div>
+    </div>
+
+    @if (showForm)
+    {
+        <div class="form-card">
+            <h2>Новая операция</h2>
+            <EditForm Model="newTransaction" OnValidSubmit="AddTransaction">
+                <DataAnnotationsValidator />
+                <ValidationSummary />
+                <div class="form-grid">
+                    <div><label>Название</label><InputText class="form-control" @bind-Value="newTransaction.Title" /></div>
+                    <div><label>Сумма, руб.</label><InputNumber class="form-control" @bind-Value="newTransaction.Amount" /></div>
+                    <div><label>Тип</label><InputSelect class="form-control" @bind-Value="newTransaction.Type"><option>Расход</option><option>Доход</option></InputSelect></div>
+                    <div><label>Категория</label><InputSelect class="form-control" @bind-Value="newTransaction.Category">@foreach (var category in categories) { <option>@category.Name</option> }</InputSelect></div>
+                    <div><label>Дата</label><InputDate class="form-control" @bind-Value="newTransaction.Date" /></div>
+                </div>
+                <div class="form-actions"><button class="btn-save" type="submit">Сохранить</button><button class="btn-cancel" type="button" @onclick="HideForm">Отмена</button></div>
+            </EditForm>
+        </div>
+    }
+
+    <div class="content-grid">
+        <section class="list-card"><div class="card-title"><h2>Последние операции</h2><span>@transactions.Count операций</span></div>
+            @if (transactions.Count == 0) { <p class="empty">Операций пока нет</p> }
+            @foreach (var item in transactions)
+            {
+                <div class="transaction-row"><div class="category-icon" style="background:@GetColor(item.Category)">@GetIcon(item.Category)</div><div class="transaction-name"><b>@item.Title</b><small>@item.Category · @item.Date.ToString("dd.MM.yyyy")</small></div><strong class="@(item.Type == "Доход" ? "positive" : "negative")">@(item.Type == "Доход" ? "+" : "-")@item.Amount.ToString("N0") руб.</strong><button class="delete-button" title="Удалить" @onclick="() => Delete(item.Id)">Удалить</button></div>
+            }
+        </section>
+        <section class="report-card"><div class="card-title"><h2>Отчёт</h2><span>по категориям</span></div><div class="report-line"><span>Доходы</span><b>@Income.ToString("N0") руб.</b></div><div class="bar"><i style="width:100%;background:#16a34a"></i></div><div class="report-line"><span>Расходы</span><b>@Expenses.ToString("N0") руб.</b></div><div class="bar"><i style="width:@ExpensePercent%;background:#f97316"></i></div><p class="report-note">Расходы составляют @ExpensePercent% от доходов</p></section>
+    </div>
+</div>
+
+@code {
+    private List<FinancialTransaction> transactions = [];
+    private List<Category> categories = [];
+    private FinancialTransaction newTransaction = new();
+    private bool showForm;
+    private decimal Income => transactions.Where(x => x.Type == "Доход").Sum(x => x.Amount);
+    private decimal Expenses => transactions.Where(x => x.Type == "Расход").Sum(x => x.Amount);
+    private decimal Balance => Income - Expenses;
+    private int ExpensePercent => Income == 0 ? 0 : Math.Min(100, (int)(Expenses / Income * 100));
+
+    protected override async Task OnInitializedAsync() { categories = await FinanceData.GetCategoriesAsync(); transactions = await FinanceData.GetTransactionsAsync(); }
+    private void ShowForm() { newTransaction = new(); showForm = true; }
+    private void HideForm() => showForm = false;
+    private async Task AddTransaction() { await FinanceData.AddAsync(newTransaction); transactions = await FinanceData.GetTransactionsAsync(); showForm = false; }
+    private async Task Delete(int id) { await FinanceData.DeleteAsync(id); transactions = await FinanceData.GetTransactionsAsync(); }
+    private string GetColor(string category) => categories.FirstOrDefault(x => x.Name == category)?.Color ?? "#6366f1";
+    private static string GetIcon(string category) => category switch { "Зарплата" => "З", "Продукты" => "П", "Транспорт" => "Т", "Развлечения" => "Р", _ => "Д" };
+}
